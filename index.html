@@ -1,0 +1,1042 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>KinoZal — Telegram Mini App</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --bg-main: #0d0d12;
+      --bg-card: #16161f;
+      --bg-elevated: #1f1f2b;
+      --accent-gold: #f5b942;
+      --accent-crimson: #e11d48;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+    }
+
+    body {
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      padding-bottom: 96px;
+    }
+
+    .glass-header {
+      background: rgba(13, 13, 18, 0.88);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .movie-card {
+      background: linear-gradient(160deg, #1b1b26 0%, #13131b 100%);
+      border: 1px solid var(--border-subtle);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .movie-card.active {
+      border-color: var(--accent-gold);
+      box-shadow: 0 0 0 1px rgba(245, 185, 66, 0.35), 0 10px 25px -8px rgba(245, 185, 66, 0.25);
+    }
+
+    .seat-btn {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      font-size: 11px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+      user-select: none;
+    }
+
+    .seat-available {
+      background: #232332;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #e2e8f0;
+    }
+
+    .seat-available:hover {
+      border-color: var(--accent-gold);
+      transform: translateY(-1px);
+    }
+
+    .seat-selected {
+      background: var(--accent-gold);
+      border: 1px solid #fde68a;
+      color: #111116;
+      transform: scale(1.05);
+      box-shadow: 0 0 14px rgba(245, 185, 66, 0.55);
+    }
+
+    .seat-pending {
+      background: rgba(245, 158, 11, 0.22);
+      border: 1px solid #f59e0b;
+      color: #fcd34d;
+    }
+
+    .seat-occupied {
+      background: #e11d48;
+      border: 1px solid #fda4af;
+      color: #ffffff;
+      cursor: not-allowed;
+      animation: occupiedBlink 1.15s infinite alternate;
+    }
+
+    @keyframes occupiedBlink {
+      0% {
+        opacity: 1;
+        background-color: #e11d48;
+        box-shadow: 0 0 10px rgba(225, 29, 72, 0.85);
+      }
+      100% {
+        opacity: 0.35;
+        background-color: #f59e0b;
+        box-shadow: 0 0 2px rgba(245, 158, 11, 0.25);
+      }
+    }
+
+    .screen-curve {
+      height: 12px;
+      border-top: 4px solid var(--accent-gold);
+      border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+      box-shadow: 0 -6px 24px rgba(245, 185, 66, 0.32);
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <!-- Header -->
+  <header class="glass-header sticky top-0 z-30 px-4 py-3">
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-rose-600 flex items-center justify-center text-slate-950 font-black text-base shadow">
+          🎬
+        </div>
+        <div>
+          <h1 class="text-base font-extrabold tracking-tight leading-none">KinoZal</h1>
+          <p class="text-[11px] text-amber-300/90 mt-0.5">Barcha chiptalar: 40 000 so‘m</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="nav-booking-btn"
+          onclick="switchView('booking')"
+          class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition"
+        >
+          Chipta olish
+        </button>
+        <button
+          id="nav-tickets-btn"
+          onclick="switchView('tickets')"
+          class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1f1f2b] text-slate-200 border border-white/10 transition flex items-center gap-1.5"
+        >
+          <span>Chiptalarim</span>
+          <span id="tickets-badge" class="px-1.5 py-0.5 text-[10px] rounded-full bg-rose-600 text-white font-bold">0</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-xl mx-auto px-4 pt-4 space-y-5">
+    <!-- BOOKING VIEW -->
+    <section id="booking-view" class="space-y-5">
+      <!-- Single Search & Control Bar -->
+      <div class="bg-[#16161f] border border-white/10 rounded-2xl p-2.5 space-y-2.5">
+        <div class="flex items-center gap-2">
+          <div class="relative flex-1">
+            <input
+              id="search-input"
+              type="text"
+              oninput="handleSearchInput(this.value)"
+              placeholder="Film nomi yoki janr bo‘yicha qidirish..."
+              class="w-full bg-[#0d0d12] text-sm text-white placeholder-slate-500 rounded-xl pl-3.5 pr-8 py-2.5 border border-white/10 focus:outline-none focus:border-amber-400"
+            />
+            <button
+              id="clear-search-btn"
+              onclick="clearSearch()"
+              class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs"
+              title="Tozalash"
+            >
+              ✕
+            </button>
+          </div>
+
+          <button
+            onclick="toggleUnifiedPanel()"
+            class="px-3.5 py-2.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-300 text-xs font-bold whitespace-nowrap transition"
+          >
+            Boshqaruv
+          </button>
+        </div>
+
+        <!-- Unified Collapsible Panel -->
+        <div id="unified-panel" class="hidden pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="text-slate-300">
+            Admin: <span class="text-amber-300 font-semibold">@Sirojiddinov_092</span> · Narx: <span class="font-bold text-white">40 000 so‘m</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button
+              onclick="resetFiltersAndSelection()"
+              class="px-2.5 py-1.5 rounded-lg bg-[#1f1f2b] hover:bg-[#2a2a3a] text-slate-200 border border-white/10"
+            >
+              Filterni tozalash
+            </button>
+            <button
+              onclick="switchView('tickets'); toggleUnifiedPanel();"
+              class="px-2.5 py-1.5 rounded-lg bg-rose-600/20 hover:bg-rose-600/30 text-rose-300 border border-rose-500/30 font-semibold"
+            >
+              Chiptalarim
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 1. DATES & SESSION TIMES (Above Movies List) -->
+      <div class="bg-[#16161f] border border-white/10 rounded-2xl p-4 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white">1. Haftalik kunlar va seans vaqti</h2>
+          <span id="active-session-label" class="text-[11px] font-semibold text-amber-300"></span>
+        </div>
+
+        <!-- 7 Days Strip -->
+        <div id="days-container" class="flex gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+
+        <!-- 3 Session Time Slots -->
+        <div class="grid grid-cols-3 gap-2 pt-1" id="times-container"></div>
+      </div>
+
+      <!-- 2. MOVIES LIST (Below Dates & Times) -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-bold text-white">2. Kinolar ro‘yxati</h2>
+          <span id="movies-count" class="text-xs text-slate-400"></span>
+        </div>
+        <div id="movies-list" class="grid grid-cols-1 gap-3"></div>
+      </div>
+
+      <!-- 3. 40-SEAT HALL MAP -->
+      <div class="bg-[#16161f] border border-white/10 rounded-2xl p-4 space-y-4">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-sm font-bold text-white">3. Zal sxemasi (40 o‘rindiq)</h2>
+            <p class="text-[11px] text-slate-400 mt-0.5">Orqa qator: 5 kishilik 2 ta va 6 kishilik 5 ta bo‘lim</p>
+          </div>
+          <span class="text-xs font-bold text-amber-300 bg-amber-400/10 border border-amber-400/30 px-2.5 py-1 rounded-lg">
+            40 000 so‘m / joy
+          </span>
+        </div>
+
+        <!-- Screen -->
+        <div class="pt-1 pb-2">
+          <div class="screen-curve w-4/5 mx-auto"></div>
+          <p class="text-center text-[10px] uppercase tracking-widest text-slate-400 mt-1.5">EKRAN</p>
+        </div>
+
+        <!-- Legend -->
+        <div class="flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-300">
+          <span class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded bg-[#232332] border border-white/20 inline-block"></span>
+            Bo‘sh
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded bg-amber-400 inline-block"></span>
+            Tanlangan
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded bg-amber-500/25 border border-amber-500 inline-block"></span>
+            Tekshiruvda
+          </span>
+          <span class="flex items-center gap-1.5">
+            <span class="w-3.5 h-3.5 rounded bg-rose-600 animate-pulse inline-block"></span>
+            Band
+          </span>
+        </div>
+
+        <!-- Seats Grid Container -->
+        <div id="seat-map" class="overflow-x-auto no-scrollbar py-2 space-y-2.5"></div>
+      </div>
+    </section>
+
+    <!-- MY TICKETS VIEW -->
+    <section id="tickets-view" class="hidden space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-extrabold">Mening chiptalarim</h2>
+        <button
+          onclick="switchView('booking')"
+          class="text-xs font-semibold text-amber-300 hover:underline"
+        >
+          ← Zalga qaytish
+        </button>
+      </div>
+      <div id="tickets-list" class="space-y-3"></div>
+    </section>
+  </main>
+
+  <!-- Bottom Summary Bar -->
+  <div
+    id="bottom-bar"
+    class="fixed bottom-0 inset-x-0 z-30 bg-[#14141d]/95 backdrop-blur-md border-t border-white/10 px-4 py-3"
+  >
+    <div class="max-w-xl mx-auto flex items-center justify-between gap-3">
+      <div>
+        <div class="text-xs text-slate-400">
+          Joylar: <span id="summary-seats" class="text-white font-bold">Tanlanmagan</span>
+        </div>
+        <div class="text-sm font-extrabold text-amber-300 mt-0.5">
+          Jami: <span id="summary-total">0 so‘m</span>
+        </div>
+      </div>
+      <button
+        id="open-checkout-btn"
+        onclick="openCheckoutModal()"
+        disabled
+        class="px-4 py-2.5 rounded-xl text-xs font-extrabold bg-amber-400 text-slate-950 disabled:opacity-40 disabled:cursor-not-allowed transition shadow-lg"
+      >
+        Chek yuborish
+      </button>
+    </div>
+  </div>
+
+  <!-- Checkout & Receipt Upload Modal -->
+  <div
+    id="checkout-modal"
+    class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-3"
+  >
+    <div class="bg-[#16161f] border border-white/15 rounded-2xl w-full max-w-md p-5 space-y-4 max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white">Chipta bron so‘rovi</h3>
+        <button onclick="closeCheckoutModal()" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+
+      <div class="bg-[#0d0d12] border border-white/10 rounded-xl p-3.5 space-y-1.5 text-xs">
+        <div class="flex justify-between">
+          <span class="text-slate-400">Film:</span>
+          <span id="modal-movie" class="font-bold text-white"></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Seans:</span>
+          <span id="modal-session" class="font-semibold text-amber-300"></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Tanlangan joylar:</span>
+          <span id="modal-seats" class="font-bold text-white"></span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-slate-400">Chiptalar soni:</span>
+          <span id="modal-count" class="font-semibold text-slate-200"></span>
+        </div>
+        <div class="flex justify-between pt-1.5 border-t border-white/10 text-sm">
+          <span class="text-slate-300 font-bold">To‘lov summasi:</span>
+          <span id="modal-total" class="font-extrabold text-amber-300"></span>
+        </div>
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="block text-xs font-bold text-slate-200">
+          Ismingiz (ixtiyoriy)
+        </label>
+        <input
+          id="customer-name-input"
+          type="text"
+          placeholder="Masalan: Jasur"
+          class="w-full bg-[#0d0d12] border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400"
+        />
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-xs font-bold text-amber-300">
+          To‘lov cheki rasmini yuklang (majburiy) *
+        </label>
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Joylar faqat admin <span class="text-amber-300 font-semibold">@Sirojiddinov_092</span> chekni tekshirib tasdiqlagach rasman band qilinadi.
+        </p>
+        <input
+          id="receipt-file-input"
+          type="file"
+          accept="image/*"
+          onchange="handleReceiptChange(event)"
+          class="block w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-amber-400 file:text-slate-950 hover:file:bg-amber-300 cursor-pointer"
+        />
+        <div id="receipt-preview-box" class="hidden mt-2">
+          <img id="receipt-preview-img" src="" alt="Chek rasmi" class="w-full max-h-48 object-contain rounded-xl border border-white/15 bg-black/40" />
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 pt-1">
+        <button
+          onclick="closeCheckoutModal()"
+          class="flex-1 py-2.5 rounded-xl bg-[#232332] text-slate-200 text-xs font-bold"
+        >
+          Bekor qilish
+        </button>
+        <button
+          id="submit-booking-btn"
+          onclick="submitBookingRequest()"
+          class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-400 to-rose-600 text-slate-950 text-xs font-extrabold shadow-lg"
+        >
+          @Sirojiddinov_092 ga yuborish
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const TICKET_PRICE = 40000;
+    const ADMIN_USERNAME = "Sirojiddinov_092";
+    const BOT_TOKEN = "";
+    const ADMIN_CHAT_ID = "";
+
+    const tgApp = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+    if (tgApp) {
+      tgApp.ready();
+      tgApp.expand();
+    }
+
+    const DAYS = [
+      { id: "2026-12-27", label: "Yak", date: "27-dek" },
+      { id: "2026-12-28", label: "Dush", date: "28-dek" },
+      { id: "2026-12-29", label: "Sesh", date: "29-dek" },
+      { id: "2026-12-30", label: "Chor", date: "30-dek" },
+      { id: "2026-12-31", label: "Pay", date: "31-dek" },
+      { id: "2027-01-01", label: "Jum", date: "1-yan" },
+      { id: "2027-01-02", label: "Shan", date: "2-yan" }
+    ];
+
+    const TIME_SLOTS = [
+      { id: "14:00-16:00", label: "14:00–16:00", sub: "2 dan 4 gacha" },
+      { id: "16:00-18:00", label: "16:00–18:00", sub: "4 dan 6 gacha" },
+      { id: "18:00-20:00", label: "18:00–20:00", sub: "6 dan 8 gacha" }
+    ];
+
+    const MOVIES = [
+      {
+        id: "m1",
+        title: "Qorli Tungi Sarguzasht",
+        genre: "Sarguzasht · Oilaviy",
+        duration: "118 daq",
+        rating: "8.7",
+        emoji: "❄️",
+        desc: "Qishki tog‘ vodiysida yo‘qolgan xarita izidan borgan do‘stlarning hayajonli safar hikoyasi."
+      },
+      {
+        id: "m2",
+        title: "So‘nggi Orbitadagi Signal",
+        genre: "Fantastika · Triller",
+        duration: "132 daq",
+        rating: "8.9",
+        emoji: "🚀",
+        desc: "Koinot stansiyasidan kelgan sirli xabar ekipajni kutilmagan qarorlar oldiga qo‘yadi."
+      },
+      {
+        id: "m3",
+        title: "Samarqand Oqshomi",
+        genre: "Drama · Tarixiy",
+        duration: "124 daq",
+        rating: "8.6",
+        emoji: "🏛️",
+        desc: "Qadimiy hunarmand ustaxonasida avlodlar taqdiri va sadoqat haqida ta’sirli film."
+      },
+      {
+        id: "m4",
+        title: "Kulgu Vaqti: Yangi Yil",
+        genre: "Komediya",
+        duration: "105 daq",
+        rating: "8.3",
+        emoji: "🎭",
+        desc: "Bayram arafasida bir-biriga aralashib ketgan reja va kulgili vaziyatlar to‘plami."
+      }
+    ];
+
+    const SEAT_ROWS = [
+      { row: "A", count: 6, padRight: false },
+      { row: "B", count: 6, padRight: false },
+      { row: "C", count: 6, padRight: false },
+      { row: "D", count: 6, padRight: false },
+      { row: "E", count: 6, padRight: false },
+      { row: "F", count: 5, padRight: false },
+      { row: "G", count: 5, padRight: true }
+    ];
+
+    let state = {
+      selectedDay: DAYS[0].id,
+      selectedTime: TIME_SLOTS[0].id,
+      selectedMovieId: MOVIES[0].id,
+      searchQuery: "",
+      selectedSeats: [],
+      tickets: [],
+      receiptDataUrl: "",
+      receiptFileName: ""
+    };
+
+    try {
+      state.tickets = JSON.parse(localStorage.getItem("kinozal_tickets_v1") || "[]");
+    } catch (e) {
+      state.tickets = [];
+    }
+
+    function saveTickets() {
+      try {
+        localStorage.setItem("kinozal_tickets_v1", JSON.stringify(state.tickets));
+      } catch (e) {}
+      updateTicketsBadge();
+    }
+
+    function updateTicketsBadge() {
+      const badge = document.getElementById("tickets-badge");
+      if (badge) badge.textContent = state.tickets.length;
+    }
+
+    function getSessionKey(movieId = state.selectedMovieId, day = state.selectedDay, time = state.selectedTime) {
+      return `${movieId}__${day}__${time}`;
+    }
+
+    function getSeedOccupiedSeats(sessionKey) {
+      const seeds = {
+        "m1__2026-12-27__14:00-16:00": ["A3", "A4", "C2", "G1"],
+        "m1__2026-12-27__16:00-18:00": ["B5", "B6", "F3"],
+        "m2__2026-12-27__14:00-16:00": ["D1", "D2", "E4"]
+      };
+      return seeds[sessionKey] || ["B3", "C4"];
+    }
+
+    function getSeatsStatusForCurrentSession() {
+      const key = getSessionKey();
+      const occupied = new Set(getSeedOccupiedSeats(key));
+      const pending = new Set();
+
+      state.tickets.forEach((t) => {
+        if (t.sessionKey === key && t.status !== "cancelled") {
+          t.seats.forEach((s) => {
+            if (t.status === "confirmed") {
+              occupied.add(s);
+            } else if (t.status === "pending_admin") {
+              pending.add(s);
+            }
+          });
+        }
+      });
+
+      return { occupied, pending };
+    }
+
+    function formatSum(amount) {
+      return amount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, " ") + " so‘m";
+    }
+
+    function renderDays() {
+      const el = document.getElementById("days-container");
+      if (!el) return;
+      el.innerHTML = DAYS.map((d) => {
+        const active = d.id === state.selectedDay;
+        return `
+          <button
+            onclick="selectDay('${d.id}')"
+            class="min-w-[74px] px-3 py-2 rounded-xl border text-center shrink-0 transition ${
+              active
+                ? "bg-amber-400 text-slate-950 border-amber-300 font-extrabold shadow"
+                : "bg-[#1f1f2b] text-slate-200 border-white/10 hover:border-amber-400/50"
+            }"
+          >
+            <div class="text-[11px] opacity-80">${d.label}</div>
+            <div class="text-xs font-bold mt-0.5">${d.date}</div>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function renderTimes() {
+      const el = document.getElementById("times-container");
+      if (!el) return;
+      el.innerHTML = TIME_SLOTS.map((t) => {
+        const active = t.id === state.selectedTime;
+        return `
+          <button
+            onclick="selectTime('${t.id}')"
+            class="px-2.5 py-2.5 rounded-xl border text-center transition ${
+              active
+                ? "bg-rose-600 text-white border-rose-400 shadow"
+                : "bg-[#1f1f2b] text-slate-200 border-white/10 hover:border-rose-400/50"
+            }"
+          >
+            <div class="text-xs font-extrabold">${t.label}</div>
+            <div class="text-[10px] opacity-80 mt-0.5">${t.sub}</div>
+          </button>
+        `;
+      }).join("");
+
+      const dayObj = DAYS.find((d) => d.id === state.selectedDay);
+      const lbl = document.getElementById("active-session-label");
+      if (lbl && dayObj) lbl.textContent = `${dayObj.date} · ${state.selectedTime}`;
+    }
+
+    function renderMovies() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const filtered = MOVIES.filter(
+        (m) => m.title.toLowerCase().includes(q) || m.genre.toLowerCase().includes(q)
+      );
+
+      const cntEl = document.getElementById("movies-count");
+      if (cntEl) cntEl.textContent = `${filtered.length} ta film`;
+      const el = document.getElementById("movies-list");
+      if (!el) return;
+
+      if (filtered.length === 0) {
+        el.innerHTML = `<div class="bg-[#16161f] border border-white/10 rounded-2xl p-5 text-center text-xs text-slate-400">Qidiruv bo‘yicha film topilmadi.</div>`;
+        return;
+      }
+
+      el.innerHTML = filtered
+        .map((m) => {
+          const active = m.id === state.selectedMovieId;
+          return `
+            <div
+              onclick="selectMovie('${m.id}')"
+              class="movie-card rounded-2xl p-3.5 cursor-pointer flex items-start gap-3.5 ${active ? "active" : ""}"
+            >
+              <div class="w-14 h-18 min-w-[56px] rounded-xl bg-[#252536] border border-white/10 flex items-center justify-center text-2xl py-3">
+                ${m.emoji}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-start justify-between gap-2">
+                  <h3 class="text-sm font-extrabold text-white truncate">${m.title}</h3>
+                  <span class="text-xs font-bold text-amber-300 shrink-0">★ ${m.rating}</span>
+                </div>
+                <p class="text-[11px] text-amber-200/80 mt-0.5">${m.genre} · ${m.duration}</p>
+                <p class="text-xs text-slate-400 mt-1.5 line-clamp-2">${m.desc}</p>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function renderSeatMap() {
+      const { occupied, pending } = getSeatsStatusForCurrentSession();
+      const mapEl = document.getElementById("seat-map");
+      if (!mapEl) return;
+
+      mapEl.innerHTML = SEAT_ROWS.map((r) => {
+        let seatsHtml = "";
+        for (let i = 1; i <= r.count; i++) {
+          const code = `${r.row}${i}`;
+          const isOccupied = occupied.has(code);
+          const isPending = pending.has(code);
+          const isSelected = state.selectedSeats.includes(code);
+
+          let cls = "seat-available";
+          let disabledAttr = "";
+
+          if (isOccupied) {
+            cls = "seat-occupied";
+            disabledAttr = "disabled";
+          } else if (isPending) {
+            cls = "seat-pending";
+            disabledAttr = "disabled";
+          } else if (isSelected) {
+            cls = "seat-selected";
+          }
+
+          seatsHtml += `
+            <button
+              type="button"
+              ${disabledAttr}
+              onclick="toggleSeat('${code}')"
+              class="seat-btn ${cls}"
+              title="${code} — 40 000 so‘m"
+            >
+              ${code}
+            </button>
+          `;
+        }
+
+        const emptySlot = r.padRight
+          ? `<div class="w-[40px] h-[40px] rounded-xl border border-dashed border-white/10 opacity-30"></div>`
+          : "";
+
+        return `
+          <div class="flex items-center justify-center gap-2">
+            <span class="w-5 text-[11px] font-bold text-slate-400 text-center">${r.row}</span>
+            <div class="flex items-center gap-2">
+              ${seatsHtml}
+              ${emptySlot}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      updateBottomBar();
+    }
+
+    function updateBottomBar() {
+      const seatsText = state.selectedSeats.length > 0 ? state.selectedSeats.join(", ") : "Tanlanmagan";
+      const total = state.selectedSeats.length * TICKET_PRICE;
+
+      const sEl = document.getElementById("summary-seats");
+      const tEl = document.getElementById("summary-total");
+      const bEl = document.getElementById("open-checkout-btn");
+      if (sEl) sEl.textContent = seatsText;
+      if (tEl) tEl.textContent = formatSum(total);
+      if (bEl) bEl.disabled = state.selectedSeats.length === 0;
+    }
+
+    function selectDay(dayId) {
+      state.selectedDay = dayId;
+      state.selectedSeats = [];
+      renderDays();
+      renderTimes();
+      renderSeatMap();
+    }
+
+    function selectTime(timeId) {
+      state.selectedTime = timeId;
+      state.selectedSeats = [];
+      renderTimes();
+      renderSeatMap();
+    }
+
+    function selectMovie(movieId) {
+      state.selectedMovieId = movieId;
+      state.selectedSeats = [];
+      renderMovies();
+      renderSeatMap();
+    }
+
+    function handleSearchInput(val) {
+      state.searchQuery = val;
+      const clr = document.getElementById("clear-search-btn");
+      if (clr) clr.classList.toggle("hidden", !val);
+      renderMovies();
+    }
+
+    function clearSearch() {
+      state.searchQuery = "";
+      const inp = document.getElementById("search-input");
+      if (inp) inp.value = "";
+      const clr = document.getElementById("clear-search-btn");
+      if (clr) clr.classList.add("hidden");
+      renderMovies();
+    }
+
+    function toggleUnifiedPanel() {
+      const p = document.getElementById("unified-panel");
+      if (p) p.classList.toggle("hidden");
+    }
+
+    function resetFiltersAndSelection() {
+      state.searchQuery = "";
+      const inp = document.getElementById("search-input");
+      if (inp) inp.value = "";
+      const clr = document.getElementById("clear-search-btn");
+      if (clr) clr.classList.add("hidden");
+      state.selectedSeats = [];
+      renderMovies();
+      renderSeatMap();
+    }
+
+    function toggleSeat(code) {
+      const idx = state.selectedSeats.indexOf(code);
+      if (idx > -1) {
+        state.selectedSeats.splice(idx, 1);
+      } else {
+        state.selectedSeats.push(code);
+      }
+      renderSeatMap();
+    }
+
+    function openCheckoutModal() {
+      if (state.selectedSeats.length === 0) return;
+
+      const movie = MOVIES.find((m) => m.id === state.selectedMovieId);
+      const dayObj = DAYS.find((d) => d.id === state.selectedDay);
+      const total = state.selectedSeats.length * TICKET_PRICE;
+
+      document.getElementById("modal-movie").textContent = movie.title;
+      document.getElementById("modal-session").textContent = `${dayObj.date} (${dayObj.label}) · ${state.selectedTime}`;
+      document.getElementById("modal-seats").textContent = state.selectedSeats.join(", ");
+      document.getElementById("modal-count").textContent = `${state.selectedSeats.length} ta`;
+      document.getElementById("modal-total").textContent = formatSum(total);
+
+      state.receiptDataUrl = "";
+      state.receiptFileName = "";
+      document.getElementById("receipt-file-input").value = "";
+      document.getElementById("receipt-preview-box").classList.add("hidden");
+      document.getElementById("receipt-preview-img").src = "";
+
+      document.getElementById("checkout-modal").classList.remove("hidden");
+    }
+
+    function closeCheckoutModal() {
+      document.getElementById("checkout-modal").classList.add("hidden");
+    }
+
+    function handleReceiptChange(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) {
+        state.receiptDataUrl = "";
+        state.receiptFileName = "";
+        document.getElementById("receipt-preview-box").classList.add("hidden");
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        state.receiptDataUrl = e.target.result;
+        state.receiptFileName = file.name;
+        document.getElementById("receipt-preview-img").src = state.receiptDataUrl;
+        document.getElementById("receipt-preview-box").classList.remove("hidden");
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function sendReceiptToBotIfConfigured(ticket, messageText) {
+      if (!BOT_TOKEN || !ADMIN_CHAT_ID || !state.receiptDataUrl) return false;
+      try {
+        const blob = await (await fetch(state.receiptDataUrl)).blob();
+        const formData = new FormData();
+        formData.append("chat_id", ADMIN_CHAT_ID);
+        formData.append("photo", blob, state.receiptFileName || "chek.jpg");
+        formData.append("caption", messageText);
+
+        const res = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendPhoto`, {
+          method: "POST",
+          body: formData
+        });
+        return res.ok;
+      } catch (err) {
+        return false;
+      }
+    }
+
+    async function submitBookingRequest() {
+      if (!state.receiptDataUrl) {
+        alert("Iltimos, avval to‘lov cheki rasmini yuklang!");
+        return;
+      }
+
+      const movie = MOVIES.find((m) => m.id === state.selectedMovieId);
+      const dayObj = DAYS.find((d) => d.id === state.selectedDay);
+      const customerName =
+        document.getElementById("customer-name-input").value.trim() ||
+        (tgApp && tgApp.initDataUnsafe && tgApp.initDataUnsafe.user
+          ? tgApp.initDataUnsafe.user.first_name
+          : "Mijoz");
+
+      const seatsCopy = [...state.selectedSeats];
+      const total = seatsCopy.length * TICKET_PRICE;
+      const sessionKey = getSessionKey();
+      const ticketId = "KZ-" + Math.floor(100000 + Math.random() * 900000);
+
+      const ticket = {
+        id: ticketId,
+        sessionKey,
+        movieTitle: movie.title,
+        dayLabel: `${dayObj.date} (${dayObj.label})`,
+        timeSlot: state.selectedTime,
+        seats: seatsCopy,
+        total,
+        customerName,
+        receiptName: state.receiptFileName || "chek.jpg",
+        receiptPreviewUrl: state.receiptDataUrl,
+        status: "pending_admin",
+        createdAt: new Date().toLocaleString("uz-UZ")
+      };
+
+      const requestText = [
+        `🎟 Yangi chipta bron so‘rovi (${ticketId})`,
+        `👤 Mijoz: ${customerName}`,
+        `🎬 Film: ${movie.title}`,
+        `📅 Sana: ${ticket.dayLabel}`,
+        `🕒 Vaqt: ${ticket.timeSlot}`,
+        `💺 Joylar: ${seatsCopy.join(", ")}`,
+        `💰 Summa: ${formatSum(total)}`,
+        `📎 Chek fayli: ${ticket.receiptName}`,
+        `👨‍💼 Admin: @${ADMIN_USERNAME}`
+      ].join("\n");
+
+      await sendReceiptToBotIfConfigured(ticket, requestText);
+
+      if (tgApp && typeof tgApp.sendData === "function") {
+        try {
+          tgApp.sendData(
+            JSON.stringify({
+              action: "ticket_booking_request",
+              adminUsername: `@${ADMIN_USERNAME}`,
+              ticket
+            })
+          );
+        } catch (e) {}
+      }
+
+      state.tickets.unshift(ticket);
+      state.selectedSeats = [];
+      saveTickets();
+      closeCheckoutModal();
+      renderSeatMap();
+      renderMyTickets();
+      switchView("tickets");
+    }
+
+    function adminApproveTicket(ticketId) {
+      const t = state.tickets.find((item) => item.id === ticketId);
+      if (!t) return;
+      t.status = "confirmed";
+      saveTickets();
+      renderMyTickets();
+      renderSeatMap();
+    }
+
+    function cancelTicket(ticketId) {
+      const idx = state.tickets.findIndex((item) => item.id === ticketId);
+      if (idx === -1) return;
+      state.tickets.splice(idx, 1);
+      saveTickets();
+      renderMyTickets();
+      renderSeatMap();
+    }
+
+    function renderMyTickets() {
+      const el = document.getElementById("tickets-list");
+      if (!el) return;
+      if (state.tickets.length === 0) {
+        el.innerHTML = `
+          <div class="bg-[#16161f] border border-white/10 rounded-2xl p-6 text-center space-y-2">
+            <div class="text-2xl">🎫</div>
+            <p class="text-sm font-bold text-white">Hali chiptalar yo‘q</p>
+            <p class="text-xs text-slate-400">Film, kun va vaqtni tanlab joy bron qiling.</p>
+          </div>
+        `;
+        return;
+      }
+
+      el.innerHTML = state.tickets
+        .map((t) => {
+          const isConfirmed = t.status === "confirmed";
+          const statusBadge = isConfirmed
+            ? `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">Tasdiqlandi · Band</span>`
+            : `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">Admin tasdiqlashi kutilmoqda</span>`;
+
+          const tgShareText = encodeURIComponent(
+            `Assalomu alaykum @${ADMIN_USERNAME}! Chipta so‘rovi #${t.id}:\nFilm: ${t.movieTitle}\nSana: ${t.dayLabel}\nVaqt: ${t.timeSlot}\nJoylar: ${t.seats.join(", ")}\nSumma: ${formatSum(t.total)}\nChek rasmini shu yerga yuboraman.`
+          );
+          const tgUrl = `https://t.me/${ADMIN_USERNAME}?text=${tgShareText}`;
+
+          return `
+            <div class="bg-[#16161f] border border-white/10 rounded-2xl p-4 space-y-3">
+              <div class="flex items-start justify-between gap-2">
+                <div>
+                  <span class="text-[11px] text-slate-400 font-mono">#${t.id}</span>
+                  <h3 class="text-sm font-extrabold text-white">${t.movieTitle}</h3>
+                </div>
+                ${statusBadge}
+              </div>
+
+              <div class="text-xs text-slate-300 space-y-1 bg-[#0d0d12] rounded-xl p-3 border border-white/5">
+                <div>📅 Kun: <span class="font-semibold text-white">${t.dayLabel}</span></div>
+                <div>🕒 Vaqt: <span class="font-semibold text-amber-300">${t.timeSlot}</span></div>
+                <div>💺 Joylar: <span class="font-bold text-white">${t.seats.join(", ")}</span></div>
+                <div>💰 Summa: <span class="font-extrabold text-amber-300">${formatSum(t.total)}</span></div>
+                <div>📎 Chek: <span class="text-slate-400">${t.receiptName || "yuklangan"}</span></div>
+              </div>
+
+              ${
+                t.receiptPreviewUrl
+                  ? `<img src="${t.receiptPreviewUrl}" alt="Chek" class="w-full max-h-36 object-contain rounded-xl border border-white/10 bg-black/40" />`
+                  : ""
+              }
+
+              <div class="flex flex-wrap items-center gap-2 pt-1">
+                <a
+                  href="${tgUrl}"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="px-3 py-2 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-bold"
+                >
+                  @${ADMIN_USERNAME} ga yuborish
+                </a>
+
+                ${
+                  !isConfirmed
+                    ? `<button
+                        onclick="adminApproveTicket('${t.id}')"
+                        class="px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 text-xs font-bold"
+                      >
+                        Admin tasdiqlashi (sinov)
+                      </button>`
+                    : ""
+                }
+
+                <button
+                  onclick="cancelTicket('${t.id}')"
+                  class="ml-auto px-3 py-2 rounded-xl bg-rose-600/20 hover:bg-rose-600/35 border border-rose-500/40 text-rose-300 text-xs font-bold"
+                >
+                  Chiptani bekor qilish
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function switchView(viewName) {
+      const bookingView = document.getElementById("booking-view");
+      const ticketsView = document.getElementById("tickets-view");
+      const bottomBar = document.getElementById("bottom-bar");
+      const navBookingBtn = document.getElementById("nav-booking-btn");
+      const navTicketsBtn = document.getElementById("nav-tickets-btn");
+
+      if (viewName === "tickets") {
+        bookingView.classList.add("hidden");
+        ticketsView.classList.remove("hidden");
+        bottomBar.classList.add("hidden");
+
+        navTicketsBtn.className =
+          "px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition flex items-center gap-1.5";
+        navBookingBtn.className =
+          "px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1f1f2b] text-slate-200 border border-white/10 transition";
+        renderMyTickets();
+      } else {
+        ticketsView.classList.add("hidden");
+        bookingView.classList.remove("hidden");
+        bottomBar.classList.remove("hidden");
+
+        navBookingBtn.className =
+          "px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-400 text-slate-950 transition";
+        navTicketsBtn.className =
+          "px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1f1f2b] text-slate-200 border border-white/10 transition flex items-center gap-1.5";
+        renderSeatMap();
+      }
+    }
+
+    function initApp() {
+      updateTicketsBadge();
+      renderDays();
+      renderTimes();
+      renderMovies();
+      renderSeatMap();
+      renderMyTickets();
+    }
+
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
